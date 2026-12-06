@@ -187,10 +187,22 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 /* tb_member 최신값 우선 (앱 전체 표시 정책) */
 function memberOf(phone) { return MEMBERS.find(m => String(m['전화번호']) === String(phone)); }
 
-/* 관리자에서 들어왔으면 돌아가는 길도 관리자로.
-   쿼리는 clean-URL 리다이렉트에서 날아갈 수 있어 해시를 기본 신호로 쓴다 */
-if (location.hash === '#admin' || /[?&]from=admin\b/.test(location.search)
-    || /\/admin(\/|$)/.test(document.referrer || '')) {
+/* 관리자 경로로 들어왔는가.
+   쿼리는 clean-URL 리다이렉트에서 날아갈 수 있어 해시를 기본 신호로 쓰고,
+   같은 출처에 저장된 관리자 세션이 있으면 그것도 인정한다.
+   ※ 화면 정리용 표시일 뿐이다. 실제 쓰기 차단은 DB의 RLS가 한다. */
+function hasAdminSession() {
+  try { return !!JSON.parse(localStorage.getItem('goka_admin_session') || 'null'); }
+  catch (e) { return false; }
+}
+/* 들어온 경로 — 돌아가는 길을 정한다 */
+const FROM_ADMIN = location.hash === '#admin'
+  || /[?&]from=admin\b/.test(location.search)
+  || /\/admin(\/|$)/.test(document.referrer || '');
+/* 편집 버튼을 보여줄지 — 들어온 경로와 무관하게 관리자면 보여준다 */
+const ADMIN_UI = FROM_ADMIN || hasAdminSession();
+
+if (FROM_ADMIN) {
   const b = document.getElementById('backLink');
   b.href = '/admin/'; b.textContent = '← 관리자';
 }
@@ -410,7 +422,8 @@ function renderAll() {
 
 function renderSavebar() {
   const bar = document.getElementById('savebar');
-  if (!matchId) { bar.innerHTML = ''; return; }
+  /* 회원에게는 상태도 [수정]도 보이지 않는다 — 건드릴 여지를 아예 없앤다 */
+  if (!matchId || (mode === 'view' && !ADMIN_UI)) { bar.innerHTML = ''; return; }
   const st = dirty ? ['dirty', '● 저장 안 됨']
            : savedRow ? ['saved', '✅ 저장됨']
            : ['none', '저장된 정산 없음'];
