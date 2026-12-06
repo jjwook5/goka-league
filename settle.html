@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  /* .add-row 등에 display를 지정해 두면 기본 [hidden] 규칙을 덮어쓴다 — 명시적으로 눌러 준다 */
+  [hidden] { display:none !important; }
   body { font-family:'Apple SD Gothic Neo',-apple-system,sans-serif; background:#0d1f15; color:#d4e4da;
          max-width:480px; margin:0 auto; min-height:100vh; overflow-x:hidden; padding-bottom:40px; }
 
@@ -83,9 +85,11 @@
   .empty { color:#5a7f6a; font-size:12px; padding:14px 4px; text-align:center; }
   .hint { font-size:11px; color:#5a7f6a; line-height:1.6; margin-top:8px; }
 
-  /* 저장 상태 막대 */
-  .savebar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;
-             padding-top:10px; border-top:1px solid #1e3a2a; }
+  /* 저장 상태 막대 — 화면 맨 아래 */
+  .savebar { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+             background:#111f17; border:1px solid #1e3a2a; border-radius:10px; padding:12px; }
+  .savebar:empty { display:none; }
+  .savebar .btn.wide2 { padding:11px 18px; font-size:13px; }
   .state { font-size:11px; font-weight:700; padding:4px 8px; border-radius:6px; }
   .state.saved { background:rgba(59,130,246,.1); color:#9cc4f0; }
   .state.dirty { background:rgba(232,213,163,.1); color:#e8d5a3; }
@@ -125,10 +129,9 @@
 <div class="main">
 
   <div class="sec">
-    <h2>1. 대회 선택</h2>
+    <h2><span id="nSel">1</span>. 대회 선택</h2>
     <select class="match-select" id="matchSel"><option>불러오는 중…</option></select>
     <div class="hint" id="rosterInfo"></div>
-    <div class="savebar" id="savebar"></div>
     <div class="add-row" id="addRow" hidden>
       <input id="addName" placeholder="명단에 없는 사람 추가 (예: 동반자)" maxlength="12">
       <select id="addTeam"><option value="">팀없음</option></select>
@@ -143,15 +146,17 @@
   </div>
 
   <div class="sec">
-    <h2>3. 정산 결과</h2>
+    <h2><span id="nRes">3</span>. 정산 결과</h2>
     <div id="result"></div>
   </div>
 
-  <div class="sec">
+  <div class="sec" id="secCafe" hidden>
     <h2>4. 카페 붙여넣기 <button class="btn" style="margin-left:auto" onclick="copyText()">복사</button></h2>
     <textarea id="cafe" readonly></textarea>
     <div class="copied" id="copied"></div>
   </div>
+
+  <div class="savebar" id="savebar"></div>
 
 </div>
 
@@ -301,8 +306,9 @@ async function saveToDb() {
     savedRow = { 대회번호: Number(matchId) };
     dirty = false;
     try { localStorage.removeItem(KEY()); } catch (e) {}
-    mode = 'view';
+    /* 저장 후에도 편집 화면에 머문다 — 카페 텍스트를 바로 복사할 수 있게 */
     renderAll();
+    setState('저장했습니다.');
   } catch (e) {
     setState('❌ 저장 실패 — ' + (e && e.message ? e.message : e));
   }
@@ -393,8 +399,11 @@ function changed() { dirty = true; renderAll(); }
 
 function renderAll() {
   const editable = (mode === 'edit') && !!matchId;
+  /* 보기 모드(회원)는 대회 선택 + 정산 결과만 */
   document.getElementById('secItems').hidden = !editable;
   document.getElementById('addRow').hidden   = !editable;
+  document.getElementById('secCafe').hidden  = !editable;
+  document.getElementById('nRes').textContent = editable ? '3' : '2';
   renderRoster(); renderSavebar(); renderItems(); renderResult(); renderCafe();
   if (editable) save();
 }
@@ -408,8 +417,8 @@ function renderSavebar() {
   bar.innerHTML = `<span class="state ${st[0]}">${st[1]}</span>
     <span id="saveMsg" style="font-size:11px;color:#6b8f77"></span>
     <span class="grow">
-      ${mode === 'view' ? `<button class="btn" onclick="toEdit()">수정</button>` : ''}
-      ${mode === 'edit' ? `<button class="btn gold" onclick="saveToDb()">💾 저장</button>` : ''}
+      ${mode === 'view' ? `<button class="btn wide2" onclick="toEdit()">✏️ 수정</button>` : ''}
+      ${mode === 'edit' ? `<button class="btn gold wide2" onclick="saveToDb()">💾 저장</button>` : ''}
     </span>`;
 }
 
