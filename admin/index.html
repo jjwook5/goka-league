@@ -19,6 +19,9 @@
   .nav { display: flex; background: #111f17; border-bottom: 1px solid #1e3a2a; position: sticky; top: 0; z-index: 10; }
   .nav-btn { flex: 1; border: none; background: transparent; padding: 10px 2px; color: #6b8f77; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
   .nav-btn.active { color: #e8d5a3; border-bottom: 2px solid #e8d5a3; background: rgba(232,213,163,0.05); }
+  /* 페이지 이동용 — 탭처럼 보이되 왼쪽 구분선으로 다른 화면임을 표시 */
+  .nav-btn.nav-link { display: flex; align-items: center; justify-content: center; text-decoration: none;
+    border-left: 1px solid #1e3a2a; }
   .phase-nav { display: flex; background: #0d1f15; border-bottom: 1px solid #1e3a2a; }
   .phase-btn { flex: 1; border: none; background: transparent; padding: 10px 4px; color: #6b8f77; font-size: 11px; font-weight: 700; cursor: pointer; }
   .phase-btn.active { color: #e8d5a3; border-bottom: 2px solid #3a6b4a; }
@@ -93,12 +96,13 @@
   </select>
 </div>
 
-<!-- 메인 탭 (4개) -->
+<!-- 메인 탭 (4개) + 정산(별도 페이지로 이동) -->
 <nav class="nav">
   <button class="nav-btn active" id="main-btn-match"  onclick="switchMainTab('match')">⚙️ 대회관리</button>
   <button class="nav-btn"        id="main-btn-member" onclick="switchMainTab('member')">👤 회원관리</button>
   <button class="nav-btn"        id="main-btn-course" onclick="switchMainTab('course')">⛳ 코스관리</button>
   <button class="nav-btn"        id="main-btn-season" onclick="switchMainTab('season')">🏆 시즌관리</button>
+  <a class="nav-btn nav-link" href="/settle.html#admin">💰 정산</a>
 </nav>
 
 <!-- 대회관리 전용: 단계 탭 -->

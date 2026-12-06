@@ -119,7 +119,7 @@
     <h1>💰 정산</h1>
     <div class="sub">항목별 구좌 나누기 · 올림 처리</div>
   </div>
-  <a class="back" href="/index.html">← 리그</a>
+  <a class="back" id="backLink" href="/index.html">← 리그</a>
 </div>
 
 <div class="main">
@@ -181,6 +181,14 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 
 /* tb_member 최신값 우선 (앱 전체 표시 정책) */
 function memberOf(phone) { return MEMBERS.find(m => String(m['전화번호']) === String(phone)); }
+
+/* 관리자에서 들어왔으면 돌아가는 길도 관리자로.
+   쿼리는 clean-URL 리다이렉트에서 날아갈 수 있어 해시를 기본 신호로 쓴다 */
+if (location.hash === '#admin' || /[?&]from=admin\b/.test(location.search)
+    || /\/admin(\/|$)/.test(document.referrer || '')) {
+  const b = document.getElementById('backLink');
+  b.href = '/admin/'; b.textContent = '← 관리자';
+}
 
 /* ═══ 로드 ═══ */
 async function init() {
