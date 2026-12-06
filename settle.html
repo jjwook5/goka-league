@@ -82,6 +82,34 @@
                     border:1px solid #2d5a3d; color:#8faa97; font-size:12px; }
   .empty { color:#5a7f6a; font-size:12px; padding:14px 4px; text-align:center; }
   .hint { font-size:11px; color:#5a7f6a; line-height:1.6; margin-top:8px; }
+
+  /* 저장 상태 막대 */
+  .savebar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;
+             padding-top:10px; border-top:1px solid #1e3a2a; }
+  .state { font-size:11px; font-weight:700; padding:4px 8px; border-radius:6px; }
+  .state.saved { background:rgba(59,130,246,.1); color:#9cc4f0; }
+  .state.dirty { background:rgba(232,213,163,.1); color:#e8d5a3; }
+  .state.none  { background:#0d1f15; color:#6b8f77; }
+  .savebar .grow { margin-left:auto; display:flex; gap:6px; }
+
+  /* 격자 */
+  .gridwrap { overflow-x:auto; }
+  .grid { min-width:100%; border-collapse:collapse; font-size:12px; white-space:nowrap; }
+  .grid th { color:#8faa97; font-size:10.5px; font-weight:700; padding:8px 6px;
+             border-bottom:1px solid #2d5a3d; text-align:center; }
+  .grid th:first-child { text-align:left; }
+  .grid th .amt0 { display:block; color:#5a7f6a; font-size:9.5px; font-weight:600; }
+  .grid td { padding:8px 6px; border-bottom:1px solid #152a1e; text-align:center;
+             color:#8faa97; font-variant-numeric:tabular-nums; }
+  .grid td.nm { text-align:left; color:#d4e4da; font-weight:700; white-space:nowrap; }
+  .grid td.nm i { font-style:normal; font-size:9px; color:#6b8f77; margin-left:3px; }
+  .grid td.q1 { color:#d4e4da; font-weight:700; }
+  .grid td.q2 { color:#e8d5a3; font-weight:900; }
+  .grid td.sum { color:#e8d5a3; font-weight:800; text-align:right; font-size:13px; }
+  .grid tr.tm td { background:#0d1f15; color:#8faa97; font-size:10.5px; font-weight:800;
+                   text-align:left; padding:5px 6px; }
+  .grid tr.ft td { border-top:1px solid #2d5a3d; border-bottom:none; font-weight:800; color:#b4c9bb; }
+  .grid tr.ft.last td { color:#e8d5a3; }
 </style>
 </head>
 <body>
@@ -100,14 +128,15 @@
     <h2>1. 대회 선택</h2>
     <select class="match-select" id="matchSel"><option>불러오는 중…</option></select>
     <div class="hint" id="rosterInfo"></div>
-    <div class="add-row">
+    <div class="savebar" id="savebar"></div>
+    <div class="add-row" id="addRow" hidden>
       <input id="addName" placeholder="명단에 없는 사람 추가 (예: 동반자)" maxlength="12">
       <select id="addTeam"><option value="">팀없음</option></select>
       <button class="btn" onclick="addPerson()">추가</button>
     </div>
   </div>
 
-  <div class="sec">
+  <div class="sec" id="secItems" hidden>
     <h2>2. 항목과 구좌 <span class="r">이름을 눌러 0 → 1 → 2 → 3</span></h2>
     <div id="items"></div>
     <button class="btn wide gold" onclick="addItem()">+ 항목 추가</button>
@@ -126,8 +155,9 @@
 
 </div>
 
+<script src="/admin/auth.js"></script>
 <script>
-/* ═══ Supabase (읽기 전용 · 공개 키) ═══ */
+/* ═══ Supabase — 조회는 공개 키, 저장만 관리자 로그인(GokaAuth) ═══ */
 const SUPABASE_URL = 'https://ogyzzmlxxmplwaawraoc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4lEKf_VDXf7udBOGh-Bggw_ee4UApQd';
 const sbFetch = (t, p = '') =>
@@ -140,6 +170,9 @@ let matchId = '';
 let people = [];   /* {key, name, team, manual} */
 let items  = [];   /* {id, name, amount} */
 let qty    = {};   /* qty[personKey][itemId] = 0~3 */
+let mode   = 'edit';   /* 'view' = 저장본 보기 · 'edit' = 총무 편집 */
+let savedRow = null;   /* DB에 저장된 행이 있으면 보관 (없으면 null) */
+let dirty  = false;    /* 저장 이후 바뀐 내용이 있는가 */
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -175,29 +208,93 @@ async function init() {
 
 document.getElementById('matchSel').onchange = e => {
   matchId = e.target.value;
-  loadRoster();
+  loadMatch();
 };
 
-function loadRoster() {
-  people = [];
-  if (matchId) {
-    RECORDS.filter(r => String(r['대회번호']) === String(matchId)).forEach(r => {
-      const mb = memberOf(r['전화번호']);
-      people.push({
-        key: String(r['전화번호']),
-        name: (mb && (mb['닉네임'] || mb['성명'])) || r['닉네임'] || r['성명'] || '?',
-        team: r['소속팀'] || '',
-        manual: false
-      });
+async function loadMatch() {
+  people = []; items = []; qty = {}; savedRow = null; dirty = false; mode = 'edit';
+  if (!matchId) { renderAll(); return; }
+
+  RECORDS.filter(r => String(r['대회번호']) === String(matchId)).forEach(r => {
+    const mb = memberOf(r['전화번호']);
+    people.push({
+      key: String(r['전화번호']),
+      name: (mb && (mb['닉네임'] || mb['성명'])) || r['닉네임'] || r['성명'] || '?',
+      team: r['소속팀'] || '',
+      manual: false
     });
-    people.sort((a, b) => (a.team || 'ㅎ').localeCompare(b.team || 'ㅎ', 'ko')
-                       || a.name.localeCompare(b.name, 'ko'));
+  });
+  people.sort((a, b) => (a.team || 'ㅎ').localeCompare(b.team || 'ㅎ', 'ko')
+                     || a.name.localeCompare(b.name, 'ko'));
+
+  /* ① DB에 저장된 정산이 있으면 그걸 보여준다 (회원 조회 경로) */
+  const row = await loadSaved();
+  if (row) {
+    savedRow = row;
+    applyData(row['항목'], row['구좌'], row['수동인원']);
+    mode = 'view';
+  } else {
+    /* ② 없으면 이 기기에 남아 있는 작업 중 내용 */
+    restore();
+    if (items.length) dirty = true;
   }
-  restore();
   if (!items.length) items = [{ id: uid(), name: '', amount: 0 }];
   normalizeQty();
   renderAll();
 }
+
+function applyData(it, q, extra) {
+  items = Array.isArray(it) ? it.map(x => ({ id: x.id || uid(), name: x.name || '', amount: Number(x.amount) || 0 })) : [];
+  qty = (q && typeof q === 'object') ? q : {};
+  (Array.isArray(extra) ? extra : []).forEach(p => {
+    if (!people.some(x => x.key === p.key)) people.push({ ...p, manual: true });
+  });
+}
+
+/* ═══ DB 저장·불러오기 ═══ */
+async function loadSaved() {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/tb_Settlement?대회번호=eq.${encodeURIComponent(matchId)}&select=*`,
+      { headers: { apikey: SUPABASE_ANON_KEY } });
+    if (!r.ok) return null;                 /* 테이블이 아직 없어도 계산기는 그대로 동작 */
+    const rows = await r.json();
+    return Array.isArray(rows) && rows.length ? rows[0] : null;
+  } catch (e) { return null; }
+}
+
+async function saveToDb() {
+  if (!matchId) return;
+  const body = JSON.stringify({
+    대회번호: Number(matchId),
+    항목: items,
+    구좌: qty,
+    수동인원: people.filter(p => p.manual).map(p => ({ key: p.key, name: p.name, team: p.team })),
+    수정일시: new Date().toISOString()
+  });
+  const url = savedRow
+    ? `${SUPABASE_URL}/rest/v1/tb_Settlement?대회번호=eq.${encodeURIComponent(matchId)}`
+    : `${SUPABASE_URL}/rest/v1/tb_Settlement`;
+  const method = savedRow ? 'PATCH' : 'POST';
+  setState('저장 중…');
+  try {
+    const r = await GokaAuth.authFetch(url, { method, write: true, body });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      if (r.status === 403) return setState('❌ 관리자 권한이 없는 계정입니다.');
+      if (r.status === 404) return setState('❌ tb_Settlement 테이블이 없습니다. SQL을 먼저 실행하세요.');
+      return setState(`❌ 저장 실패 (${r.status}) ${t.slice(0, 80)}`);
+    }
+    savedRow = { 대회번호: Number(matchId) };
+    dirty = false;
+    try { localStorage.removeItem(KEY()); } catch (e) {}
+    mode = 'view';
+    renderAll();
+  } catch (e) {
+    setState('❌ 저장 실패 — ' + (e && e.message ? e.message : e));
+  }
+}
+function setState(msg) { const el = document.getElementById('saveMsg'); if (el) el.textContent = msg; }
+function toEdit() { mode = 'edit'; renderAll(); }
 
 /* 수동 추가 */
 function addPerson() {
@@ -207,34 +304,34 @@ function addPerson() {
   people.push({ key: 'x_' + uid(), name, team: document.getElementById('addTeam').value, manual: true });
   el.value = '';
   normalizeQty();
-  renderAll();
+  changed();
 }
 function delPerson(key) {
   people = people.filter(p => p.key !== key);
   delete qty[key];
-  renderAll();
+  changed();
 }
 
 /* 항목 */
-function addItem() { items.push({ id: uid(), name: '', amount: 0 }); normalizeQty(); renderAll(); }
+function addItem() { items.push({ id: uid(), name: '', amount: 0 }); normalizeQty(); changed(); }
 function delItem(id) {
   items = items.filter(i => i.id !== id);
   Object.values(qty).forEach(q => delete q[id]);
-  renderAll();
+  changed();
 }
 function setItem(id, field, val) {
   const it = items.find(i => i.id === id); if (!it) return;
   it[field] = field === 'amount' ? (parseInt(String(val).replace(/[^0-9]/g, ''), 10) || 0) : val;
-  renderAll();
+  changed();
 }
 function bump(pk, id) {
   qty[pk] = qty[pk] || {};
   qty[pk][id] = ((qty[pk][id] || 0) + 1) % 4;
-  renderAll();
+  changed();
 }
 function setAll(id, v) {
   people.forEach(p => { qty[p.key] = qty[p.key] || {}; qty[p.key][id] = v; });
-  renderAll();
+  changed();
 }
 /* 새 사람·새 항목은 기본 0구좌 — [전원 1]이나 [팀선택]으로 채운다 */
 function normalizeQty() {
@@ -250,7 +347,7 @@ function setTeamOnly(id, team) {
     qty[p.key] = qty[p.key] || {};
     qty[p.key][id] = ((p.team || '') === team) ? 1 : 0;
   });
-  renderAll();
+  changed();
 }
 
 /* ═══ 계산 ═══ */
@@ -278,7 +375,29 @@ function teamsInOrder() {
 }
 
 /* ═══ 렌더 ═══ */
-function renderAll() { renderRoster(); renderItems(); renderResult(); renderCafe(); save(); }
+function changed() { dirty = true; renderAll(); }
+
+function renderAll() {
+  const editable = (mode === 'edit') && !!matchId;
+  document.getElementById('secItems').hidden = !editable;
+  document.getElementById('addRow').hidden   = !editable;
+  renderRoster(); renderSavebar(); renderItems(); renderResult(); renderCafe();
+  if (editable) save();
+}
+
+function renderSavebar() {
+  const bar = document.getElementById('savebar');
+  if (!matchId) { bar.innerHTML = ''; return; }
+  const st = dirty ? ['dirty', '● 저장 안 됨']
+           : savedRow ? ['saved', '✅ 저장됨']
+           : ['none', '저장된 정산 없음'];
+  bar.innerHTML = `<span class="state ${st[0]}">${st[1]}</span>
+    <span id="saveMsg" style="font-size:11px;color:#6b8f77"></span>
+    <span class="grow">
+      ${mode === 'view' ? `<button class="btn" onclick="toEdit()">수정</button>` : ''}
+      ${mode === 'edit' ? `<button class="btn gold" onclick="saveToDb()">💾 저장</button>` : ''}
+    </span>`;
+}
 
 function renderRoster() {
   const sel = document.getElementById('addTeam');
@@ -334,23 +453,38 @@ function renderItems() {
 function renderResult() {
   const box = document.getElementById('result');
   if (!matchId || !people.length) { box.innerHTML = '<div class="empty">대회를 고르면 계산됩니다.</div>'; return; }
-  const { unit, per, collected, spent } = calc();
+  const { units, unit, per, collected, spent } = calc();
+  const live = items.filter(i => i.name || i.amount);
+  const cols = live.length;
+
+  const head = `<tr><th>이름</th>${live.map(i =>
+      `<th>${esc(i.name || '항목')}<span class="amt0">${won(i.amount)}</span></th>`).join('')}
+    <th style="text-align:right">개인 합계</th></tr>`;
 
   let rows = '';
   teamsInOrder().forEach(t => {
     const grp = people.filter(p => (p.team || '') === t);
     if (!grp.length) return;
     const sub = grp.reduce((s, p) => s + per[p.key], 0);
-    rows += `<tr class="team"><td>${esc(t || '팀없음')}</td><td colspan="2">소계 ${won(sub)}</td></tr>`;
+    if (teamsInOrder().length > 1)
+      rows += `<tr class="tm"><td colspan="${cols + 2}">${esc(t || '팀없음')} · 소계 ${won(sub)}</td></tr>`;
     grp.forEach(p => {
-      const detail = items.filter(i => (qty[p.key]?.[i.id] || 0) > 0)
-        .map(i => (i.name || '항목') + ((qty[p.key][i.id] > 1) ? '×' + qty[p.key][i.id] : '')).join('+');
-      rows += `<tr>
-        <td>${esc(p.name)}${p.manual ? ` <button class="btn danger" style="padding:1px 5px;font-size:10px" onclick="delPerson('${p.key}')">✕</button>` : ''}</td>
-        <td style="font-size:10.5px;color:#6b8f77">${esc(detail || '—')}</td>
-        <td class="amt">${won(per[p.key])}</td></tr>`;
+      rows += `<tr><td class="nm">${esc(p.name)}${p.team ? `<i>${esc(p.team[0])}</i>` : ''}${
+        (mode === 'edit' && p.manual)
+          ? ` <button class="btn danger" style="padding:0 5px;font-size:10px" onclick="delPerson('${p.key}')">✕</button>` : ''}</td>` +
+        live.map(i => {
+          const q = qty[p.key]?.[i.id] || 0;
+          return `<td class="${q > 1 ? 'q2' : q ? 'q1' : ''}">${q}</td>`;
+        }).join('') +
+        `<td class="sum">${won(per[p.key])}</td></tr>`;
     });
   });
+
+  const foot = `<tr class="ft"><td class="nm">구좌 합</td>${
+      live.map(i => `<td>${units[i.id]}</td>`).join('')}<td></td></tr>
+    <tr class="ft last"><td class="nm">단가</td>${
+      live.map(i => `<td>${won(unit[i.id])}</td>`).join('')}
+      <td class="sum">${won(collected)}</td></tr>`;
 
   const diff = collected - spent;
   const chk = diff === 0
@@ -358,11 +492,8 @@ function renderResult() {
     : `<div class="chk warn">⚠️ 걷는 돈 ${won(collected)}원 − 쓴 돈 ${won(spent)}원 = <b>${diff > 0 ? '+' : ''}${won(diff)}원</b><br>
        ${diff > 0 ? '올림 때문에 생긴 여유분입니다 (총무 보유).' : '구좌가 비어 있는 항목이 있는지 확인하세요.'}</div>`;
 
-  box.innerHTML = `<table>
-      <thead><tr><th>이름</th><th>내역</th><th>금액</th></tr></thead>
-      <tbody>${rows}
-        <tr class="tot"><td>합계</td><td></td><td>${won(collected)}</td></tr>
-      </tbody></table>${chk}`;
+  box.innerHTML = `<div class="gridwrap"><table class="grid">
+      <thead>${head}</thead><tbody>${rows}${foot}</tbody></table></div>${chk}`;
 }
 
 function renderCafe() {
