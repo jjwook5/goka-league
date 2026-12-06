@@ -41,8 +41,11 @@
                border:1px solid #2d5a3d; color:#d4e4da; font-size:13px; font-weight:700; }
   .item-amt  { flex:1 1 92px; min-width:0; max-width:140px; padding:8px; border-radius:7px; background:#111f17;
                border:1px solid #2d5a3d; color:#e8d5a3; font-size:13px; font-weight:800; text-align:right; }
-  .item-sub { font-size:11px; color:#6b8f77; margin-bottom:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .item-sub { font-size:11px; color:#6b8f77; margin-bottom:8px; display:flex; gap:8px;
+              align-items:center; flex-wrap:wrap; justify-content:space-between; }
   .item-sub b { color:#e8d5a3; font-weight:800; }
+  .item-sub .acts { display:flex; gap:5px; flex-wrap:wrap; margin-left:auto; }
+  .teamsel { padding:6px 4px; font-family:inherit; }
 
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chip { border:1px solid #243f30; background:#111f17; color:#4d6b58; border-radius:16px;
@@ -192,7 +195,7 @@ function loadRoster() {
   }
   restore();
   if (!items.length) items = [{ id: uid(), name: '', amount: 0 }];
-  normalizeQty(true);
+  normalizeQty();
   renderAll();
 }
 
@@ -203,7 +206,7 @@ function addPerson() {
   if (!name) return;
   people.push({ key: 'x_' + uid(), name, team: document.getElementById('addTeam').value, manual: true });
   el.value = '';
-  normalizeQty(false);
+  normalizeQty();
   renderAll();
 }
 function delPerson(key) {
@@ -213,7 +216,7 @@ function delPerson(key) {
 }
 
 /* 항목 */
-function addItem() { items.push({ id: uid(), name: '', amount: 0 }); normalizeQty(false); renderAll(); }
+function addItem() { items.push({ id: uid(), name: '', amount: 0 }); normalizeQty(); renderAll(); }
 function delItem(id) {
   items = items.filter(i => i.id !== id);
   Object.values(qty).forEach(q => delete q[id]);
@@ -233,12 +236,21 @@ function setAll(id, v) {
   people.forEach(p => { qty[p.key] = qty[p.key] || {}; qty[p.key][id] = v; });
   renderAll();
 }
-/* 새 사람·새 항목은 기본 1구좌 */
-function normalizeQty(fresh) {
+/* 새 사람·새 항목은 기본 0구좌 — [전원 1]이나 [팀선택]으로 채운다 */
+function normalizeQty() {
   people.forEach(p => {
     qty[p.key] = qty[p.key] || {};
-    items.forEach(i => { if (qty[p.key][i.id] === undefined) qty[p.key][i.id] = fresh ? 1 : 1; });
+    items.forEach(i => { if (qty[p.key][i.id] === undefined) qty[p.key][i.id] = 0; });
   });
+}
+/* 고른 팀만 1구좌, 나머지는 0 */
+function setTeamOnly(id, team) {
+  if (team === '') return;
+  people.forEach(p => {
+    qty[p.key] = qty[p.key] || {};
+    qty[p.key][id] = ((p.team || '') === team) ? 1 : 0;
+  });
+  renderAll();
 }
 
 /* ═══ 계산 ═══ */
@@ -287,6 +299,8 @@ function renderItems() {
   const box = document.getElementById('items');
   if (!matchId) { box.innerHTML = '<div class="empty">먼저 대회를 고르세요.</div>'; return; }
   const { units, unit } = calc();
+  const teamOpts = teamsInOrder().filter(t => t)
+    .map(t => `<option value="${esc(t)}">${esc(t)}만</option>`).join('');
 
   box.innerHTML = items.map(i => {
     const chips = people.map(p => {
@@ -305,8 +319,12 @@ function renderItems() {
       </div>
       <div class="item-sub">
         <span>${won(i.amount)} ÷ <b>${units[i.id]}</b>구좌 = <b>${won(unit[i.id])}원</b></span>
-        <button class="btn" style="margin-left:auto" onclick="setAll('${i.id}',1)">전원 1</button>
-        <button class="btn" onclick="setAll('${i.id}',0)">전원 0</button>
+        <span class="acts">
+          <button class="btn" onclick="setAll('${i.id}',1)">전원 1</button>
+          <button class="btn" onclick="setAll('${i.id}',0)">전원 0</button>
+          ${teamOpts ? `<select class="btn teamsel" onchange="setTeamOnly('${i.id}',this.value)">
+            <option value="">팀선택</option>${teamOpts}</select>` : ''}
+        </span>
       </div>
       <div class="chips">${chips}</div>
     </div>`;
