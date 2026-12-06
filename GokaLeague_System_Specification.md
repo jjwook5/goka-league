@@ -1,6 +1,6 @@
-# ⛳ 고카리그 (GOKA LEAGUE) 시스템 개발 명세서 Ver 1.4
+# ⛳ 고카리그 (GOKA LEAGUE) 시스템 개발 명세서 Ver 1.5
 
-본 문서는 **고카리그(GOKA LEAGUE) Ver 1.4** 의 아키텍처, 데이터베이스 설계, 비즈니스 로직 및 UI/UX 구조를 기록한 공식 명세서입니다.  
+본 문서는 **고카리그(GOKA LEAGUE) Ver 1.5** 의 아키텍처, 데이터베이스 설계, 비즈니스 로직 및 UI/UX 구조를 기록한 공식 명세서입니다.  
 향후 기능 고도화 및 유지보수 시 본 문서를 기준으로 처리합니다.
 
 ---
@@ -9,7 +9,7 @@
 
 | 항목 | 내용 |
 |------|------|
-| **시스템명** | 고카리그 (GOKA LEAGUE) Ver 1.4 |
+| **시스템명** | 고카리그 (GOKA LEAGUE) Ver 1.5 |
 | **대상** | 반기별 승강제 골프 동호회 운영 관리자 및 회원 |
 | **배포 환경** | GitHub + Vercel (정적 호스팅, 자동 배포) |
 | **데이터베이스** | Supabase (PostgreSQL) |
@@ -24,7 +24,8 @@
 3. **신페리오 정산 엔진** — 무작위 제외홀 추첨 + 소수 둘째자리 정밀 핸디캡 연산 (스마트스코어 기준)
 4. **운세 분석 (Luck Factor)** — 추첨 운에 의한 변수를 실력 점수와 비교 계량화
 5. **관리자 통합 관리** — 회원/코스/시즌/대회 CRUD를 관리자 화면에서 직접 처리
-6. **모바일 퍼스트 PWA** — 홈 화면 설치 시 네이티브 앱처럼 동작 (주소창 없음)
+6. **정산 자동화** — 항목×구좌 격자로 회비를 나누고, 카페 게시글용 텍스트까지 생성
+7. **모바일 퍼스트 PWA** — 홈 화면 설치 시 네이티브 앱처럼 동작 (주소창 없음)
 
 ---
 
@@ -38,6 +39,7 @@
        ▼                                          ▼
 golfriend.vercel.app                golfriend.vercel.app/admin/
   index.html  (리그·대회결과)          admin/index.html   (일반대회 4단계)
+  settle.html (정산 — 조회)            settle.html        (정산 — 저장, 로그인)
   event.html  (정모)                   admin/event2.html  (정모 · AI) ─┐
        │                                     admin/event.html (정모 · 수동)
        │  publishable 키                          │  publishable 키               │
@@ -233,6 +235,21 @@ fetch(`${SUPABASE_URL}/rest/v1/{테이블}?{필터}`, { method:'DELETE', headers
 
 ---
 
+### 3.6. `tb_Settlement` — 대회별 정산 (Ver 1.5 신설)
+
+| 컬럼명 | 타입 | 설명 |
+|--------|------|------|
+| `대회번호` | bigint | **PK** — 대회당 1행 |
+| `항목` | jsonb | `[{id, name, amount}]` — 비용 항목과 총액 |
+| `구좌` | jsonb | `{"전화번호": {"항목id": 구좌수}}` — 0~3 |
+| `수동인원` | jsonb | `[{key, name, team}]` — 명단에 없는 참가자 |
+| `수정일시` | timestamptz | 마지막 저장 시각 |
+
+**RLS:** `settlement_read`(select, 전체 공개) + `settlement_admin_write`(all, `is_goka_admin()`).
+조회는 누구나, 저장은 관리자만.
+
+---
+
 ## 4. 핵심 비즈니스 로직
 
 ### 4.1. 신페리오 제외홀 추첨
@@ -420,6 +437,51 @@ fetch(`${SUPABASE_URL}/rest/v1/{테이블}?{필터}`, { method:'DELETE', headers
 
 ---
 
+### 4.7. 정산 규정 (Ver 1.5 신설)
+
+총무가 라운딩 후 식대·그린피 등을 나눠 카페에 올리던 작업을 자동화한다.
+항목마다 `/4`, `/8`로 나누는 수가 다른데, **항목 × 사람 구좌 격자** 하나로 전부 표현된다.
+
+```
+단가     = Math.ceil(항목 총액 ÷ 그 항목의 구좌 합)   ← 소수 첫째자리에서 올림
+개인부담 = Σ (단가 × 본인 구좌)
+```
+
+| 구좌 | 의미 |
+|------|------|
+| 0 | 그 항목을 쓰지 않음 (기본값) |
+| 1 | 1인분 |
+| 2~3 | 동반자 포함 |
+
+**설계 규칙**
+
+- 참가자는 `tb_Record`에서 자동 로드. 이름은 **tb_member 최신 닉네임 우선**(§3.4 표시 정책)
+- 명단에 없는 사람(식사만 합류한 동반자 등)은 수동 추가 가능
+- 올림 때문에 **걷는 돈 ≥ 쓴 돈**이 될 수 있다. 차액을 화면에 명시한다(총무 보유)
+- 자동 검산: 개인 부담 총합 vs 항목 총액 합
+- 카페 게시글용 텍스트를 생성한다. **같은 내역·같은 금액인 사람은 한 줄로 묶는다**
+- 게스트도 **정산에는 포함**된다 (§4.6의 게스트 제외 규칙은 성적 집계 전용)
+
+**권한과 화면 분기** — 한 페이지(`settle.html`)가 두 역할을 한다.
+
+| 모드 | 조건 | 보이는 것 |
+|------|------|-----------|
+| 보기 | 저장된 정산이 있고 관리자 신호 없음 | 대회 선택 + 정산 결과 격자 |
+| 편집 | 관리자 메뉴 진입(`#admin`) 또는 관리자 세션 보유 | 전체 + 카페 텍스트 + [💾 저장] |
+
+> 화면 숨김은 **혼란 방지용**이다. 실제 쓰기 차단은 RLS가 한다.
+
+**진입 경로**
+
+```
+총무  /admin/ → [💰 정산]              → settle.html#admin
+회원  대회결과 → [💰 이 대회 정산 보기]  → settle.html#m<대회번호>
+```
+
+회원용 링크는 **정산이 저장된 대회에만** 노출된다.
+
+---
+
 ## 5. 관리자 화면 워크플로우
 
 ### 5.1. 메인 탭 구조 (4개)
@@ -531,6 +593,8 @@ fetch(`${SUPABASE_URL}/rest/v1/{테이블}?{필터}`, { method:'DELETE', headers
 | 청백전 | 🔒 잠금 | ✅ 공개 |
 
 - 🔒 잠금 상태: "집계 중 / 시상 후 결과가 공개됩니다." 안내 화면 표시
+- **💰 이 대회 정산 보기** (Ver 1.5) — 제외홀 줄 아래. `tb_Settlement`에 저장된 대회만 노출되며
+  `settle.html#m<대회번호>`로 이동한다 (§4.7)
 
 **신페리오 탭**
 - **순위(#) 컬럼** 표시 — 1/2/3위 금/은/동 색상 강조
@@ -594,6 +658,7 @@ fetch(`${SUPABASE_URL}/rest/v1/{테이블}?{필터}`, { method:'DELETE', headers
 goka-league/                         ← GitHub 저장소 루트
 ├── index.html                       ← 회원용 앱 (리그순위·대회결과·선수카드)
 ├── event.html                       ← 회원용 정모 페이지 (스코어집계·최종 종합·개인시상)
+├── settle.html                      ← 정산 (총무 입력 + 회원 조회, 한 페이지)
 ├── admin/
 │   ├── index.html                   ← 일반대회 관리자 앱 (4단계)
 │   ├── event2.html                  ← 정모 관리자 2 (AI 사진 판독) — 현재 메인
@@ -628,6 +693,7 @@ goka-league/                         ← GitHub 저장소 루트
 |------|------|----------------|
 | `index.html` | 회원용 SPA | `DATA`, `currentTab`, `currentLeague`, `currentSeasonId`, `currentMatchId`, `currentResultSubTab`, `currentTitleSort`, `currentPlayer`, `profileNameMode` |
 | `event.html` | 회원용 정모 SPA | `RECORDS`, `NEAREST`, `STATUS`, `AWARD_SUB`, `TITLE_SORT` |
+| `settle.html` | 정산 (조회 공개 / 저장 관리자) | `people`, `items`, `qty`, `mode`, `savedRow`, `dirty`, `ADMIN_UI` |
 | `admin/index.html` | 일반대회 관리자 SPA | `globalData`, `activeMatches`, `assignedGroups`, `currentMatchId`, `currentVenue`, `isEditMode`, `phase4SubTab`, `phase4TitleSort`, `aiFileList`, `aiLast` |
 | `admin/event2.html` | 정모 관리자 2 (AI) | `MEMBERS`, `RECORDS`, `EPISODES`, `COURSES`, `VENUE`, `STATUS`, `pending`, `aiFiles`, `aiLast` |
 | `admin/event.html` | 정모 관리자 1 (수동 JSON) | 〃 (AI 관련 변수 없음) |
@@ -696,6 +762,24 @@ npx serve -l 3344 .
 ---
 
 ## 9. 버전 이력 (Changelog)
+
+### Ver 1.5 — 정산 자동화 (2026-12-06)
+
+**정산 페이지 `settle.html` 신설 (§3.6, §4.7)**
+- 항목 × 사람 구좌 격자 모델 — 총무는 **항목 총액과 구좌 체크 두 가지만** 입력
+- 단가는 소수 첫째자리에서 올림(원 단위), 올림 차액을 화면에 표시
+- 참가자·소속팀을 `tb_Record`에서 자동 로드, 명단에 없는 사람은 수동 추가
+- `tb_Settlement` 테이블 신설 (대회당 1행, 항목·구좌를 jsonb로 보관)
+- 조회는 공개 키, 저장만 관리자 로그인 — 회원 화면은 격자와 금액만 노출
+- 카페 게시글용 텍스트 자동 생성 (같은 내역·금액은 한 줄로 묶음)
+- 진입: 관리자 메인 탭 `[💰 정산]` / 회원 대회결과 `[💰 이 대회 정산 보기]`
+
+**검증** — 2026-12-06 실제 정산(8명)을 기존 수기 집계와 대조해 전원 금액·총합 일치.
+
+**부수 정비**
+- 방문 기록(visits) 중복 방지 날짜를 UTC → **KST** 기준으로 변경, 실패 시 콘솔 경고
+- 선수카드 그로스 추이 그래프를 **최근 20경기**로 제한, 대회번호 오름차순 정렬 보장
+- 구 GAS 코드를 `_archive/`로 보관하고 `.vercelignore`로 배포 제외
 
 ### Ver 1.4 — 정모 팀 대항전 + 사진 AI 판독 (2026-09-15)
 

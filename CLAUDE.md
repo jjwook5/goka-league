@@ -6,7 +6,7 @@
 
 ## 프로젝트 개요
 
-반기별 승강제 골프 동호회 리그 관리 시스템 + 정모(팀 대항전).
+반기별 승강제 골프 동호회 리그 관리 시스템 + 정모(팀 대항전) + 정산(회비 나누기).
 **백엔드 없음** — 순수 정적 HTML이 Supabase REST API를 직접 호출.
 예외는 사진 AI 판독용 Vercel 서버리스 함수 하나(`api/extract-score.js`)뿐이다.
 
@@ -18,6 +18,7 @@
 |------|------|--------|
 | `index.html` | 회원용 앱 (리그순위·대회결과·선수카드) | 공개(publishable) 키 |
 | `event.html` | 회원용 **정모** 페이지 (스코어집계·최종 종합·개인시상) | 공개 키 |
+| `settle.html` | **정산** — 총무 입력 + 회원 조회 (한 페이지) | 공개 키(조회) + 관리자 로그인(저장) |
 | `admin/index.html` | 일반대회 관리자 앱 (4단계 워크플로우) | 공개 키 + 관리자 로그인 |
 | `admin/event2.html` | **정모 관리자 2 (AI 사진 판독) — 현재 메인** | 공개 키 + 관리자 로그인 |
 | `admin/event.html` | 정모 관리자 1 (수동 JSON) — AI가 막힐 때 대체용 | 공개 키 + 관리자 로그인 |
@@ -58,6 +59,7 @@ git push origin main
 | `tb_Match_Episodes` | 대회 에피소드 | `(대회번호, 코스)` |
 | `tb_Record` | 성적 트랜잭션 | `(대회번호, 전화번호)` |
 | `tb_Season` | 시즌 마스터 | `시즌ID` |
+| `tb_Settlement` | 대회별 정산 (항목·구좌 jsonb) | `대회번호` |
 | `visits` | 방문 기록(MAU) | - |
 
 **tb_Record 주요 필드:** `H1~H18`(오버파), `합계`(그로스), `NP_Handicap`, `Net_Score`, `Luck_Factor`, `전반코스`/`후반코스`, `조번호`, `소속팀`
@@ -93,6 +95,25 @@ Luck_Factor     = round(NP_Handicap - (합계 - 기준타) × 0.8, 2)
 - 팀 점수 = 순위점수(100/90/80/70) + 메달리스트 +10 + 신페 남·여 우승 각 +10 + 니어 +10 + 버디 개당 +5 + 신페 꼴등 −10
 - **이글은 버디로 세지 않는다** (버디 = H값 -1만)
 - ⚠️ 이 규칙들은 **정모 전용**이다. 일반대회는 신페 우승 시상 자체가 없다.
+
+### 정산 규칙 (settle.html)
+
+총무가 매번 손으로 하던 회비 나누기. **항목 × 사람 구좌(0~3) 격자** 하나로 전부 표현된다.
+
+```
+단가     = ceil(항목 총액 ÷ 그 항목의 구좌 합)   ← 소수 첫째자리에서 올림(원 단위)
+개인부담 = Σ (단가 × 본인 구좌)
+```
+
+- 구좌 **0 = 안 먹음**, 1 = 1인분, 2 이상 = 동반자 포함. 기본값은 **0**
+- 올림 때문에 걷는 돈이 쓴 돈보다 많아질 수 있다 → 차액을 화면에 표시(총무 보유)
+- 참가자는 `tb_Record`에서 자동 로드, 이름은 **tb_member 최신 닉네임** 우선
+- 명단에 없는 사람은 수동 추가 가능 (팀 지정)
+- **저장은 관리자만**(RLS `is_goka_admin()`), **조회는 공개**
+- 회원 화면(보기 모드)은 **대회 선택 + 정산 결과 격자만** — 항목 편집·카페 텍스트·
+  저장 상태·[수정] 버튼을 모두 감춘다. 화면 숨김은 혼란 방지용이고 실제 차단은 RLS
+- 카페 게시글용 텍스트를 생성한다 (같은 내역·금액인 사람은 한 줄로 묶음)
+- ⚠️ 이 규칙은 **정산 전용**이다. 대회 성적·순위 계산과는 아무 관련이 없다
 
 ### 완료구분 3단계
 ```
@@ -147,6 +168,14 @@ globalData = { members, courses, records, matchEpisodes, seasons }
 assignedGroups, currentMatchId, currentVenue, isEditMode
 phase4SubTab, phase4TitleSort
 aiFileList, aiLast          /* 스코어카드 AI 판독 */
+```
+
+**settle.html (정산)**
+```javascript
+MEMBERS, RECORDS, EPISODES
+matchId, people, items, qty     /* qty[전화번호][항목id] = 구좌 수 */
+mode ('view'|'edit'), savedRow, dirty
+FROM_ADMIN, ADMIN_UI            /* 들어온 경로 / 편집 버튼 노출 */
 ```
 
 **admin/event2.html (정모 관리자 2)**
