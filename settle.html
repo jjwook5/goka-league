@@ -198,8 +198,14 @@ async function init() {
       seen.add(e['대회번호']);
       opts.push(`<option value="${e['대회번호']}">${esc(e['대회명'])}</option>`);
     });
-    document.getElementById('matchSel').innerHTML =
-      `<option value="">— 대회를 고르세요 —</option>` + opts.join('');
+    const sel = document.getElementById('matchSel');
+    sel.innerHTML = `<option value="">— 대회를 고르세요 —</option>` + opts.join('');
+
+    /* 대회결과에서 넘어온 링크(#m20261206)면 그 대회를 바로 연다 */
+    const m = /^#m(\d+)$/.exec(location.hash || '');
+    if (m && [...sel.options].some(o => o.value === m[1])) {
+      sel.value = m[1]; matchId = m[1]; await loadMatch();
+    }
   } catch (err) {
     document.getElementById('matchSel').innerHTML = '<option>불러오기 실패 — 새로고침</option>';
     console.error(err);
