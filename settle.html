@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>고카리그 · 정산</title>
+<link rel="apple-touch-icon" href="https://lh3.googleusercontent.com/d/1vQfDBowVdCv-RJctYNcBDl9N2UqlvpF2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:'Apple SD Gothic Neo',-apple-system,sans-serif; background:#0d1f15; color:#d4e4da;
+         max-width:480px; margin:0 auto; min-height:100vh; overflow-x:hidden; padding-bottom:40px; }
+
+  .header { background:linear-gradient(135deg,#0d1f15 0%,#1a472a 100%); border-bottom:1px solid #2d5a3d;
+            padding:14px 18px; display:flex; justify-content:space-between; align-items:center; }
+  .header h1 { font-size:17px; font-weight:900; color:#e8d5a3; letter-spacing:1px; }
+  .header .sub { font-size:11px; color:#6b8f77; }
+  .back { font-size:12px; color:#8faa97; text-decoration:none; font-weight:700; }
+
+  .main { padding:14px; display:flex; flex-direction:column; gap:14px; }
+  .sec { background:#111f17; border:1px solid #1e3a2a; border-radius:10px; padding:12px; }
+  .sec > h2 { font-size:12px; color:#8faa97; font-weight:700; margin-bottom:10px; letter-spacing:.4px;
+              display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .sec > h2 .r { margin-left:auto; font-size:11px; color:#5a7f6a; font-weight:600; }
+
+  select, input { font-family:inherit; outline:none; }
+  .match-select { width:100%; padding:10px 12px; border-radius:8px; background:#0d1f15; color:#e8d5a3;
+                  border:1px solid #2d5a3d; font-size:14px; font-weight:700; }
+
+  .btn { border:1px solid #2d5a3d; background:#0d1f15; color:#8faa97; border-radius:7px;
+         font-size:11.5px; font-weight:700; padding:6px 10px; cursor:pointer; }
+  .btn:active { background:#1a472a; }
+  .btn.gold { border-color:#5a4a20; color:#e8d5a3; }
+  .btn.danger { border-color:#5a2020; color:#e88080; }
+  .btn.wide { width:100%; padding:10px; font-size:13px; }
+
+  /* 항목 카드 */
+  .item { border:1px solid #1e3a2a; border-radius:9px; padding:10px; margin-bottom:10px; background:#0d1f15; }
+  .item-head { display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+  .item-name { flex:1 1 110px; min-width:0; padding:8px; border-radius:7px; background:#111f17;
+               border:1px solid #2d5a3d; color:#d4e4da; font-size:13px; font-weight:700; }
+  .item-amt  { flex:1 1 92px; min-width:0; max-width:140px; padding:8px; border-radius:7px; background:#111f17;
+               border:1px solid #2d5a3d; color:#e8d5a3; font-size:13px; font-weight:800; text-align:right; }
+  .item-sub { font-size:11px; color:#6b8f77; margin-bottom:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .item-sub b { color:#e8d5a3; font-weight:800; }
+
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid #243f30; background:#111f17; color:#4d6b58; border-radius:16px;
+          padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px; }
+  .chip.on { border-color:#3a6b4a; background:#1a472a; color:#e8d5a3; }
+  .chip .q { font-size:10px; background:#e8d5a3; color:#1a472a; border-radius:8px;
+             padding:0 5px; font-weight:900; }
+  .chip .t { font-size:9px; color:#6b8f77; }
+  .chip.on .t { color:#9ab3a3; }
+
+  /* 결과 */
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { color:#5a7f6a; font-size:10.5px; font-weight:700; padding:7px 4px; border-bottom:1px solid #1e3a2a; text-align:right; }
+  th:first-child { text-align:left; }
+  td { padding:9px 4px; border-bottom:1px solid #152a1e; text-align:right; color:#b4c9bb; font-variant-numeric:tabular-nums; }
+  td:first-child { text-align:left; color:#d4e4da; font-weight:700; }
+  tr.team td { color:#8faa97; font-size:11px; font-weight:800; background:#0d1f15; padding:6px 4px; }
+  td.amt { color:#e8d5a3; font-weight:800; font-size:13.5px; }
+  tr.tot td { border-top:1px solid #2d5a3d; border-bottom:none; color:#e8d5a3; font-weight:800; }
+
+  .chk { font-size:12px; padding:9px 10px; border-radius:8px; margin-top:8px; font-weight:700; line-height:1.5; }
+  .chk.ok { background:rgba(59,130,246,.08); border:1px solid #1d4a7a; color:#9cc4f0; }
+  .chk.warn { background:rgba(232,213,163,.07); border:1px solid #5a4a20; color:#e8d5a3; }
+
+  textarea { width:100%; height:230px; background:#0d1f15; border:1px solid #2d5a3d; border-radius:8px;
+             color:#d4e4da; font-size:12.5px; padding:10px; font-family:ui-monospace,Consolas,monospace;
+             line-height:1.65; resize:vertical; }
+  .copied { font-size:11.5px; color:#9cc4f0; font-weight:700; }
+
+  .add-row { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .add-row input { flex:1 1 130px; min-width:0; padding:8px; border-radius:7px; background:#0d1f15;
+                   border:1px solid #2d5a3d; color:#d4e4da; font-size:13px; }
+  .add-row select { flex:0 0 78px; padding:8px 4px; border-radius:7px; background:#0d1f15;
+                    border:1px solid #2d5a3d; color:#8faa97; font-size:12px; }
+  .empty { color:#5a7f6a; font-size:12px; padding:14px 4px; text-align:center; }
+  .hint { font-size:11px; color:#5a7f6a; line-height:1.6; margin-top:8px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>💰 정산</h1>
+    <div class="sub">항목별 구좌 나누기 · 올림 처리</div>
+  </div>
+  <a class="back" href="/index.html">← 리그</a>
+</div>
+
+<div class="main">
+
+  <div class="sec">
+    <h2>1. 대회 선택</h2>
+    <select class="match-select" id="matchSel"><option>불러오는 중…</option></select>
+    <div class="hint" id="rosterInfo"></div>
+    <div class="add-row">
+      <input id="addName" placeholder="명단에 없는 사람 추가 (예: 동반자)" maxlength="12">
+      <select id="addTeam"><option value="">팀없음</option></select>
+      <button class="btn" onclick="addPerson()">추가</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>2. 항목과 구좌 <span class="r">이름을 눌러 0 → 1 → 2 → 3</span></h2>
+    <div id="items"></div>
+    <button class="btn wide gold" onclick="addItem()">+ 항목 추가</button>
+  </div>
+
+  <div class="sec">
+    <h2>3. 정산 결과</h2>
+    <div id="result"></div>
+  </div>
+
+  <div class="sec">
+    <h2>4. 카페 붙여넣기 <button class="btn" style="margin-left:auto" onclick="copyText()">복사</button></h2>
+    <textarea id="cafe" readonly></textarea>
+    <div class="copied" id="copied"></div>
+  </div>
+
+</div>
+
+<script>
+/* ═══ Supabase (읽기 전용 · 공개 키) ═══ */
+const SUPABASE_URL = 'https://ogyzzmlxxmplwaawraoc.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_4lEKf_VDXf7udBOGh-Bggw_ee4UApQd';
+const sbFetch = (t, p = '') =>
+  fetch(`${SUPABASE_URL}/rest/v1/${t}?select=*${p}`, { headers: { apikey: SUPABASE_ANON_KEY } })
+    .then(r => r.json());
+
+/* ═══ 상태 ═══ */
+let MEMBERS = [], RECORDS = [], EPISODES = [];
+let matchId = '';
+let people = [];   /* {key, name, team, manual} */
+let items  = [];   /* {id, name, amount} */
+let qty    = {};   /* qty[personKey][itemId] = 0~3 */
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const won = n => Number(n || 0).toLocaleString('ko-KR');
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+/* tb_member 최신값 우선 (앱 전체 표시 정책) */
+function memberOf(phone) { return MEMBERS.find(m => String(m['전화번호']) === String(phone)); }
+
+/* ═══ 로드 ═══ */
+async function init() {
+  try {
+    const [mem, rec, eps] = await Promise.all([
+      sbFetch('tb_member'),
+      sbFetch('tb_Record', '&limit=10000'),
+      sbFetch('tb_Match_Episodes', '&order=대회번호.desc')
+    ]);
+    MEMBERS = mem; RECORDS = rec; EPISODES = eps;
+
+    const seen = new Set(), opts = [];
+    EPISODES.forEach(e => {
+      if (seen.has(e['대회번호'])) return;
+      seen.add(e['대회번호']);
+      opts.push(`<option value="${e['대회번호']}">${esc(e['대회명'])}</option>`);
+    });
+    document.getElementById('matchSel').innerHTML =
+      `<option value="">— 대회를 고르세요 —</option>` + opts.join('');
+  } catch (err) {
+    document.getElementById('matchSel').innerHTML = '<option>불러오기 실패 — 새로고침</option>';
+    console.error(err);
+  }
+}
+
+document.getElementById('matchSel').onchange = e => {
+  matchId = e.target.value;
+  loadRoster();
+};
+
+function loadRoster() {
+  people = [];
+  if (matchId) {
+    RECORDS.filter(r => String(r['대회번호']) === String(matchId)).forEach(r => {
+      const mb = memberOf(r['전화번호']);
+      people.push({
+        key: String(r['전화번호']),
+        name: (mb && (mb['닉네임'] || mb['성명'])) || r['닉네임'] || r['성명'] || '?',
+        team: r['소속팀'] || '',
+        manual: false
+      });
+    });
+    people.sort((a, b) => (a.team || 'ㅎ').localeCompare(b.team || 'ㅎ', 'ko')
+                       || a.name.localeCompare(b.name, 'ko'));
+  }
+  restore();
+  if (!items.length) items = [{ id: uid(), name: '', amount: 0 }];
+  normalizeQty(true);
+  renderAll();
+}
+
+/* 수동 추가 */
+function addPerson() {
+  const el = document.getElementById('addName');
+  const name = el.value.trim();
+  if (!name) return;
+  people.push({ key: 'x_' + uid(), name, team: document.getElementById('addTeam').value, manual: true });
+  el.value = '';
+  normalizeQty(false);
+  renderAll();
+}
+function delPerson(key) {
+  people = people.filter(p => p.key !== key);
+  delete qty[key];
+  renderAll();
+}
+
+/* 항목 */
+function addItem() { items.push({ id: uid(), name: '', amount: 0 }); normalizeQty(false); renderAll(); }
+function delItem(id) {
+  items = items.filter(i => i.id !== id);
+  Object.values(qty).forEach(q => delete q[id]);
+  renderAll();
+}
+function setItem(id, field, val) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  it[field] = field === 'amount' ? (parseInt(String(val).replace(/[^0-9]/g, ''), 10) || 0) : val;
+  renderAll();
+}
+function bump(pk, id) {
+  qty[pk] = qty[pk] || {};
+  qty[pk][id] = ((qty[pk][id] || 0) + 1) % 4;
+  renderAll();
+}
+function setAll(id, v) {
+  people.forEach(p => { qty[p.key] = qty[p.key] || {}; qty[p.key][id] = v; });
+  renderAll();
+}
+/* 새 사람·새 항목은 기본 1구좌 */
+function normalizeQty(fresh) {
+  people.forEach(p => {
+    qty[p.key] = qty[p.key] || {};
+    items.forEach(i => { if (qty[p.key][i.id] === undefined) qty[p.key][i.id] = fresh ? 1 : 1; });
+  });
+}
+
+/* ═══ 계산 ═══ */
+function calc() {
+  const units = {}, unit = {};
+  items.forEach(i => {
+    units[i.id] = people.reduce((s, p) => s + (qty[p.key]?.[i.id] || 0), 0);
+    /* 소수 첫째자리에서 올림 → 원 단위 올림 */
+    unit[i.id] = units[i.id] > 0 ? Math.ceil(i.amount / units[i.id]) : 0;
+  });
+  const per = {};
+  people.forEach(p => {
+    per[p.key] = items.reduce((s, i) => s + unit[i.id] * (qty[p.key]?.[i.id] || 0), 0);
+  });
+  const collected = Object.values(per).reduce((a, b) => a + b, 0);
+  const spent = items.reduce((s, i) => s + i.amount, 0);
+  return { units, unit, per, collected, spent };
+}
+
+/* 팀 순서: 백팀 → 청팀 → 나머지 → 팀없음 */
+function teamsInOrder() {
+  const ts = [...new Set(people.map(p => p.team || ''))];
+  const rank = t => t === '백팀' ? 0 : t === '청팀' ? 1 : t === '' ? 9 : 5;
+  return ts.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ko'));
+}
+
+/* ═══ 렌더 ═══ */
+function renderAll() { renderRoster(); renderItems(); renderResult(); renderCafe(); save(); }
+
+function renderRoster() {
+  const sel = document.getElementById('addTeam');
+  const ts = teamsInOrder().filter(t => t);
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">팀없음</option>' +
+    ts.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+
+  const n = people.length, mn = people.filter(p => p.manual).length;
+  document.getElementById('rosterInfo').innerHTML = !matchId
+    ? '대회를 고르면 참가자가 자동으로 올라옵니다.'
+    : `참가자 <b style="color:#e8d5a3">${n}명</b>` + (mn ? ` (수동 추가 ${mn}명)` : '') +
+      ' · 이름은 회원정보 최신 닉네임 기준';
+}
+
+function renderItems() {
+  const box = document.getElementById('items');
+  if (!matchId) { box.innerHTML = '<div class="empty">먼저 대회를 고르세요.</div>'; return; }
+  const { units, unit } = calc();
+
+  box.innerHTML = items.map(i => {
+    const chips = people.map(p => {
+      const q = qty[p.key]?.[i.id] || 0;
+      return `<div class="chip ${q ? 'on' : ''}" onclick="bump('${p.key}','${i.id}')">
+        ${esc(p.name)}${p.team ? `<span class="t">${esc(p.team[0])}</span>` : ''}
+        ${q > 1 ? `<span class="q">×${q}</span>` : ''}</div>`;
+    }).join('');
+    return `<div class="item">
+      <div class="item-head">
+        <input class="item-name" placeholder="항목명 (예: 저녁)" value="${esc(i.name)}"
+               onchange="setItem('${i.id}','name',this.value)">
+        <input class="item-amt" inputmode="numeric" placeholder="총액" value="${i.amount ? won(i.amount) : ''}"
+               onchange="setItem('${i.id}','amount',this.value)">
+        <button class="btn danger" onclick="delItem('${i.id}')">✕</button>
+      </div>
+      <div class="item-sub">
+        <span>${won(i.amount)} ÷ <b>${units[i.id]}</b>구좌 = <b>${won(unit[i.id])}원</b></span>
+        <button class="btn" style="margin-left:auto" onclick="setAll('${i.id}',1)">전원 1</button>
+        <button class="btn" onclick="setAll('${i.id}',0)">전원 0</button>
+      </div>
+      <div class="chips">${chips}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderResult() {
+  const box = document.getElementById('result');
+  if (!matchId || !people.length) { box.innerHTML = '<div class="empty">대회를 고르면 계산됩니다.</div>'; return; }
+  const { unit, per, collected, spent } = calc();
+
+  let rows = '';
+  teamsInOrder().forEach(t => {
+    const grp = people.filter(p => (p.team || '') === t);
+    if (!grp.length) return;
+    const sub = grp.reduce((s, p) => s + per[p.key], 0);
+    rows += `<tr class="team"><td>${esc(t || '팀없음')}</td><td colspan="2">소계 ${won(sub)}</td></tr>`;
+    grp.forEach(p => {
+      const detail = items.filter(i => (qty[p.key]?.[i.id] || 0) > 0)
+        .map(i => (i.name || '항목') + ((qty[p.key][i.id] > 1) ? '×' + qty[p.key][i.id] : '')).join('+');
+      rows += `<tr>
+        <td>${esc(p.name)}${p.manual ? ` <button class="btn danger" style="padding:1px 5px;font-size:10px" onclick="delPerson('${p.key}')">✕</button>` : ''}</td>
+        <td style="font-size:10.5px;color:#6b8f77">${esc(detail || '—')}</td>
+        <td class="amt">${won(per[p.key])}</td></tr>`;
+    });
+  });
+
+  const diff = collected - spent;
+  const chk = diff === 0
+    ? `<div class="chk ok">✅ 걷는 돈 ${won(collected)}원 = 쓴 돈 ${won(spent)}원 · 딱 맞습니다</div>`
+    : `<div class="chk warn">⚠️ 걷는 돈 ${won(collected)}원 − 쓴 돈 ${won(spent)}원 = <b>${diff > 0 ? '+' : ''}${won(diff)}원</b><br>
+       ${diff > 0 ? '올림 때문에 생긴 여유분입니다 (총무 보유).' : '구좌가 비어 있는 항목이 있는지 확인하세요.'}</div>`;
+
+  box.innerHTML = `<table>
+      <thead><tr><th>이름</th><th>내역</th><th>금액</th></tr></thead>
+      <tbody>${rows}
+        <tr class="tot"><td>합계</td><td></td><td>${won(collected)}</td></tr>
+      </tbody></table>${chk}`;
+}
+
+function renderCafe() {
+  const ta = document.getElementById('cafe');
+  if (!matchId || !people.length) { ta.value = ''; return; }
+  const { units, unit, per, collected, spent } = calc();
+  const live = items.filter(i => i.amount > 0 && units[i.id] > 0);
+
+  let out = live.map(i => `${i.name || '항목'} ${won(i.amount)}/${units[i.id]}=${won(unit[i.id])}`).join('\n');
+  out += '\n';
+
+  teamsInOrder().forEach(t => {
+    const grp = people.filter(p => (p.team || '') === t && per[p.key] > 0);
+    if (!grp.length) return;
+    out += `\n♣${t || '참가자'}\n`;
+    /* 같은 내역·같은 금액인 사람은 한 줄로 묶는다 */
+    const bucket = new Map();
+    grp.forEach(p => {
+      const sig = live.map(i => qty[p.key]?.[i.id] || 0).join(',');
+      if (!bucket.has(sig)) bucket.set(sig, []);
+      bucket.get(sig).push(p);
+    });
+    [...bucket.values()].forEach(g => {
+      const p0 = g[0];
+      const label = live.filter(i => (qty[p0.key]?.[i.id] || 0) > 0)
+        .map(i => (i.name || '항목') + ((qty[p0.key][i.id] > 1) ? '×' + qty[p0.key][i.id] : '')).join('+');
+      out += `(${label}) ${won(per[p0.key])} ${g.map(p => p.name).join(' ')}\n`;
+    });
+  });
+
+  out += `\n총 ${won(spent)}원 / ${people.filter(p => per[p.key] > 0).length}명`;
+  if (collected !== spent) out += ` (걷는 금액 ${won(collected)}원)`;
+  ta.value = out;
+}
+
+function copyText() {
+  const ta = document.getElementById('cafe');
+  const done = ok => {
+    document.getElementById('copied').textContent = ok ? '복사했습니다. 카페에 붙여넣으세요.' : '복사 실패 — 길게 눌러 직접 복사하세요.';
+    setTimeout(() => document.getElementById('copied').textContent = '', 3000);
+  };
+  try {
+    navigator.clipboard.writeText(ta.value).then(() => done(true), () => { ta.select(); done(false); });
+  } catch (e) { ta.select(); done(false); }
+}
+
+/* ═══ 임시 저장 (대회별) ═══ */
+const KEY = () => 'goka_settle_' + matchId;
+function save() {
+  if (!matchId) return;
+  try { localStorage.setItem(KEY(), JSON.stringify({ items, qty, extra: people.filter(p => p.manual) })); }
+  catch (e) { /* 저장 실패해도 계산은 계속된다 */ }
+}
+function restore() {
+  items = []; qty = {};
+  if (!matchId) return;
+  try {
+    const raw = localStorage.getItem(KEY());
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    items = Array.isArray(d.items) ? d.items : [];
+    qty = d.qty && typeof d.qty === 'object' ? d.qty : {};
+    (d.extra || []).forEach(p => people.push({ ...p, manual: true }));
+  } catch (e) { items = []; qty = {}; }
+}
+
+init();
+</script>
+</body>
+</html>
